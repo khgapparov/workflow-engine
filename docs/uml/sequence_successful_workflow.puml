@@ -1,0 +1,87 @@
+@startuml
+title Workflow Engine - Successful Execution Sequence
+
+actor "Client" as Client
+participant "WorkflowExecutor" as Executor
+participant "WorkflowRegistry" as Registry
+participant "WorkflowQueue" as Queue
+participant "StateManagement" as State
+participant "WorkflowTask" as Task
+participant "Operations" as Ops
+
+Client -> Executor: submitWorkflow(workflow)
+activate Executor
+
+Executor -> Registry: registerWorkflow(workflow)
+activate Registry
+Registry --> Executor: workflowId
+deactivate Registry
+
+Executor -> Queue: enqueue(workflowId)
+activate Queue
+Queue --> Executor: success
+deactivate Queue
+
+Executor -> State: initializeState(workflowId)
+activate State
+State --> Executor: initial state
+deactivate State
+
+Executor -> Executor: scheduleExecution()
+
+note over Executor: Scheduled execution triggers
+
+Executor -> Queue: dequeue()
+activate Queue
+Queue --> Executor: workflowId
+deactivate Queue
+
+Executor -> State: getState(workflowId)
+activate State
+State --> Executor: current state
+deactivate State
+
+Executor -> Executor: executeNextTask()
+
+Executor -> State: getCurrentTask(workflowId)
+activate State
+State --> Executor: task info
+deactivate State
+
+Executor -> Task: execute(context)
+activate Task
+
+Task -> Ops: performOperation()
+activate Ops
+Ops --> Task: result
+deactivate Ops
+
+Task --> Executor: success
+deactivate Task
+
+Executor -> State: updateTaskResult(success)
+activate State
+State --> Executor: updated
+deactivate State
+
+Executor -> State: isWorkflowComplete()
+activate State
+State --> Executor: false (more tasks)
+deactivate State
+
+note over Executor: Loop continues for all tasks
+
+Executor -> State: isWorkflowComplete()
+activate State
+State --> Executor: true
+deactivate State
+
+Executor -> State: markWorkflowComplete()
+activate State
+State --> Executor: success
+deactivate State
+
+Executor -> Client: WorkflowExecutionResult(COMPLETED)
+deactivate Executor
+
+@enduml

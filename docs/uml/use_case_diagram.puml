@@ -1,0 +1,81 @@
+@startuml
+title Workflow Engine - Use Case Diagram
+
+left to right direction
+
+actor "Client Application" as Client
+actor "System Administrator" as Admin
+actor "Workflow Engine" as Engine
+
+rectangle WorkflowEngineSystem {
+  usecase "Submit Workflow" as UC1
+  usecase "Monitor Workflow Status" as UC2
+  usecase "Cancel Workflow" as UC3
+  usecase "Pause/Resume Workflow" as UC4
+  
+  usecase "Handle Auto-Retry Failures" as UC5
+  usecase "Handle Skip Retry Failures" as UC6
+  usecase "Handle Manual Retry Failures" as UC7
+  usecase "Manage Task Execution" as UC8
+  
+  usecase "View Workflow History" as UC9
+  usecase "Manual Task Retry" as UC10
+  usecase "System Configuration" as UC11
+  usecase "Monitor System Health" as UC12
+}
+
+Client --> UC1
+Client --> UC2
+Client --> UC3
+Client --> UC4
+
+Admin --> UC2
+Admin --> UC9
+Admin --> UC10
+Admin --> UC11
+Admin --> UC12
+
+Engine --> UC5
+Engine --> UC6
+Engine --> UC7
+Engine --> UC8
+
+' Relationships between use cases
+UC1 .> UC8 : includes
+UC5 .> UC8 : extends
+UC6 .> UC8 : extends
+UC7 .> UC8 : extends
+UC7 .> UC10 : triggers
+UC10 .> UC8 : includes
+
+note right of UC1
+  Client submits a workflow
+  with multiple stages and tasks
+  for execution
+end note
+
+note right of UC5
+  Automatic retry mechanism
+  for transient failures
+  with configurable delays
+end note
+
+note right of UC6
+  Skip non-critical tasks
+  when they fail, allowing
+  workflow to continue
+end note
+
+note right of UC7
+  Pause workflow and require
+  administrator intervention
+  for critical failures
+end note
+
+note right of UC10
+  Administrator manually
+  retries failed tasks
+  after investigation
+end note
+
+@enduml

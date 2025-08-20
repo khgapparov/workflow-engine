@@ -1,0 +1,83 @@
+@startuml
+title Workflow Engine - Auto-Retry Failure Sequence
+
+actor "Client" as Client
+participant "WorkflowExecutor" as Executor
+participant "WorkflowQueue" as Queue
+participant "StateManagement" as State
+participant "WorkflowTask" as Task
+participant "Operations" as Ops
+
+Client -> Executor: submitWorkflow(workflow)
+activate Executor
+
+note over Executor: Initial setup completed\n(registration, queue, state)
+
+Executor -> Executor: scheduleExecution()
+
+note over Executor: Execution begins
+
+Executor -> Queue: dequeue()
+activate Queue
+Queue --> Executor: workflowId
+deactivate Queue
+
+Executor -> State: getState(workflowId)
+activate State
+State --> Executor: current state
+deactivate State
+
+Executor -> Executor: executeNextTask()
+
+Executor -> State: getCurrentTask(workflowId)
+activate State
+State --> Executor: task info
+deactivate State
+
+Executor -> Task: execute(context)
+activate Task
+
+Task -> Ops: performOperation()
+activate Ops
+Ops --> Task: failure (AutoRetryFailureException)
+deactivate Ops
+
+Task --> Executor: AutoRetryFailureException
+deactivate Task
+
+Executor -> Executor: handleAutoRetryFailure(exception, task)
+
+Executor -> State: incrementRetryCount()
+activate State
+State --> Executor: new retry count
+deactivate State
+
+Executor -> State: getRetryCount()
+activate State
+State --> Executor: count < maxRetries
+deactivate State
+
+note over Executor: Retry count within limits\nScheduling retry
+
+Executor -> State: updateTaskStatus(RETRYING)
+activate State
+State --> Executor: updated
+deactivate State
+
+Executor -> Queue: enqueue(workflowId)
+activate Queue
+Queue --> Executor: success
+deactivate Queue
+
+note over Executor: Workflow re-queued for retry\nWill be processed again after delay
+
+Executor -> State: scheduleRetry(workflowId, delay)
+activate State
+State --> Executor: scheduled
+deactivate State
+
+note over Executor: Retry scheduled successfully\nNo immediate client notification
+
+deactivate Executor
+
+@enduml

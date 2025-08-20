@@ -1,0 +1,231 @@
+@startuml Workflow Engine Class Diagram
+
+!define CLASS_HEADER {
+  skinparam class {
+    BackgroundColor White
+    BorderColor Black
+    ArrowColor Black
+    FontName Arial
+  }
+  skinparam package {
+    BackgroundColor LightGray
+    BorderColor DarkGray
+  }
+}
+
+CLASS_HEADER
+
+package "com.example.workflow.model" {
+  class Workflow {
+    - String id
+    - String description
+    - List<WorkflowStage> stages
+    + Workflow(String description)
+    + Workflow(String id, String description)
+    + getId(): String
+    + getDescription(): String
+    + getStages(): List<WorkflowStage>
+    + addStage(WorkflowStage): Workflow
+    + getTotalTaskCount(): int
+    + getTaskByGlobalIndex(int): WorkflowTask
+  }
+
+  class WorkflowStage {
+    - String name
+    - List<WorkflowTask> tasks
+    + WorkflowStage(String name)
+    + getName(): String
+    + getTasks(): List<WorkflowTask>
+    + addTask(WorkflowTask): WorkflowStage
+    + getTaskCount(): int
+  }
+
+  class WorkflowContext <<record>> {
+    - String runId
+    - String workflowDefinitionId
+    - WorkflowStatus status
+    - int currentStageIndex
+    - int currentTaskIndex
+    - Instant startTime
+    - Instant endTime
+    - String errorMessage
+    - String lastAttemptedTask
+    + newExecution(String): WorkflowContext
+    + withStatus(WorkflowStatus): WorkflowContext
+    + withIndices(int, int): WorkflowContext
+    + withErrorMessage(String): WorkflowContext
+  }
+
+  class WorkflowData {
+    - Map<String, Object> data
+    + put(String, Object)
+    + get(String): Object
+    + containsKey(String): boolean
+  }
+
+  enum WorkflowStatus {
+    PENDING
+    RUNNING
+    COMPLETED
+    FAILED
+    PAUSED
+    SKIPPED
+    CANCELLED
+    + isTerminal(): boolean
+  }
+}
+
+package "com.example.workflow.task" {
+  abstract class WorkflowTask {
+    # PrimitiveOperations primitiveOperations
+    # ServiceOperations serviceOperations
+    # String name
+    + WorkflowTask(String name)
+    + getName(): String
+    + setPrimitiveOperations(PrimitiveOperations)
+    + setServiceOperations(ServiceOperations)
+    + execute(WorkflowContext, WorkflowData): void
+    # validateDependencies(): void
+  }
+
+  class CreateCredentialTask {
+    + CreateCredentialTask()
+    + execute(WorkflowContext, WorkflowData): void
+    - executeSuccessScenario(WorkflowContext, WorkflowData): void
+    - executeAutoRetryScenario(WorkflowContext, WorkflowData): void
+    - executeSkipScenario(WorkflowContext, WorkflowData): void
+  }
+
+  class CreateDeviceTask {
+    + CreateDeviceTask()
+    + execute(WorkflowContext, WorkflowData): void
+  }
+
+  class CreateDocumentTask {
+    + CreateDocumentTask()
+    + execute(WorkflowContext, WorkflowData): void
+  }
+}
+
+package "com.example.workflow.service" {
+  class WorkflowExecutor {
+    - InMemoryStateManagement stateManagement
+    - InMemoryWorkflowQueue workflowQueue
+    - PrimitiveOperations primitiveOperations
+    - ServiceOperations serviceOperations
+    - WorkflowRegistry workflowRegistry
+    - ThreadPoolExecutor taskExecutor
+    - ScheduledExecutorService scheduler
+    + submitWorkflow(Workflow): String
+    + submitWorkflow(String): String
+    + getWorkflowResult(String): Optional<WorkflowExecutionResult>
+    + shutdown(): void
+    - executeWorkflow(String): void
+    - executeNextTask(String, WorkflowContext, WorkflowData, Workflow): void
+    - executeWithRetry(Supplier<T>, String): T
+    - completeWorkflow(String, WorkflowContext): void
+  }
+
+  class WorkflowRegistry {
+    - Map<String, Workflow> workflows
+    + registerWorkflow(Workflow): void
+    + getWorkflow(String): Optional<Workflow>
+    + containsWorkflow(String): boolean
+    + removeWorkflow(String): boolean
+  }
+}
+
+package "com.example.workflow.exception" {
+  class WorkflowTaskFailureException {
+    + WorkflowTaskFailureException(String)
+    + WorkflowTaskFailureException(String, Throwable)
+    + WorkflowTaskFailureException(Throwable)
+  }
+
+  class AutoRetryFailureException {
+    + AutoRetryFailureException(String)
+    + AutoRetryFailureException(String, Throwable)
+    + AutoRetryFailureException(Throwable)
+  }
+
+  class SkipRetryFailureException {
+    + SkipRetryFailureException(String)
+    + SkipRetryFailureException(String, Throwable)
+    + SkipRetryFailureException(Throwable)
+  }
+
+  class ManualRetryFailureException {
+    + ManualRetryFailureException(String)
+    + ManualRetryFailureException(String, Throwable)
+    + ManualRetryFailureException(Throwable)
+  }
+}
+
+package "com.example.workflow.state" {
+  class InMemoryStateManagement {
+    - Map<String, WorkflowContext> contexts
+    - Map<String, WorkflowData> dataStore
+    + saveContext(WorkflowContext): void
+    + getContext(String): WorkflowContext
+    + saveData(String, WorkflowData): void
+    + getData(String): WorkflowData
+  }
+}
+
+package "com.example.workflow.queue" {
+  class InMemoryWorkflowQueue {
+    - Queue<String> queue
+    - boolean processingEnabled
+    + enqueue(String): void
+    + dequeue(): String
+    + isProcessingEnabled(): boolean
+    + setProcessingEnabled(boolean): void
+  }
+}
+
+package "com.example.workflow.operation" {
+  interface PrimitiveOperations {
+    + logInfo(String): void
+    + logWarning(String): void
+    + logError(String): void
+  }
+
+  interface ServiceOperations {
+    + createCredential(Map<String, Object>): String
+    + createDevice(Map<String, Object>): String
+    + createDocument(Map<String, Object>): String
+  }
+
+  class DefaultOperations {
+    + logInfo(String): void
+    + logWarning(String): void
+    + logError(String): void
+  }
+}
+
+' Relationships
+Workflow "1" *-- "1..*" WorkflowStage : contains
+WorkflowStage "1" *-- "1..*" WorkflowTask : contains
+
+WorkflowExecutor "1" --> "1" InMemoryStateManagement : uses
+WorkflowExecutor "1" --> "1" InMemoryWorkflowQueue : uses
+WorkflowExecutor "1" --> "1" WorkflowRegistry : uses
+WorkflowExecutor "1" --> "1" PrimitiveOperations : uses
+WorkflowExecutor "1" --> "1" ServiceOperations : uses
+
+WorkflowTask "1" --> "1" PrimitiveOperations : depends on
+WorkflowTask "1" --> "1" ServiceOperations : depends on
+
+CreateCredentialTask --|> WorkflowTask : extends
+CreateDeviceTask --|> WorkflowTask : extends
+CreateDocumentTask --|> WorkflowTask : extends
+
+AutoRetryFailureException --|> WorkflowTaskFailureException : extends
+SkipRetryFailureException --|> WorkflowTaskFailureException : extends
+ManualRetryFailureException --|> WorkflowTaskFailureException : extends
+
+WorkflowContext --> WorkflowStatus : references
+WorkflowExecutor --> WorkflowContext : manages
+WorkflowExecutor --> WorkflowData : manages
+
+@enduml

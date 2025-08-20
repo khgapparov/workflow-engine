@@ -1,0 +1,86 @@
+@startuml
+title Workflow Engine - Skip Retry Failure Sequence
+
+actor "Client" as Client
+participant "WorkflowExecutor" as Executor
+participant "WorkflowQueue" as Queue
+participant "StateManagement" as State
+participant "WorkflowTask" as Task
+participant "Operations" as Ops
+
+Client -> Executor: submitWorkflow(workflow)
+activate Executor
+
+note over Executor: Initial setup completed\n(registration, queue, state)
+
+Executor -> Executor: scheduleExecution()
+
+note over Executor: Execution begins
+
+Executor -> Queue: dequeue()
+activate Queue
+Queue --> Executor: workflowId
+deactivate Queue
+
+Executor -> State: getState(workflowId)
+activate State
+State --> Executor: current state
+deactivate State
+
+Executor -> Executor: executeNextTask()
+
+Executor -> State: getCurrentTask(workflowId)
+activate State
+State --> Executor: task info
+deactivate State
+
+Executor -> Task: execute(context)
+activate Task
+
+Task -> Ops: performOperation()
+activate Ops
+Ops --> Task: failure (SkipRetryFailureException)
+deactivate Ops
+
+Task --> Executor: SkipRetryFailureException
+deactivate Task
+
+Executor -> Executor: handleSkipRetryFailure(exception, task)
+
+Executor -> State: markTaskSkipped()
+activate State
+State --> Executor: task skipped
+deactivate State
+
+Executor -> State: isWorkflowComplete()
+activate State
+State --> Executor: false (more tasks)
+deactivate State
+
+note over Executor: Task skipped, moving to next task
+
+Executor -> State: advanceToNextTask()
+activate State
+State --> Executor: next task info
+deactivate State
+
+Executor -> Executor: executeNextTask()
+
+note over Executor: Continue with remaining tasks
+
+Executor -> State: isWorkflowComplete()
+activate State
+State --> Executor: true
+deactivate State
+
+Executor -> State: markWorkflowComplete()
+activate State
+State --> Executor: success
+deactivate State
+
+note over Executor: Workflow completed with skipped tasks
+
+Executor -> Client: WorkflowExecutionResult(COMPLETED_WITH_SKIPS)
+deactivate Executor
+
+@enduml

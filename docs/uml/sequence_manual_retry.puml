@@ -1,0 +1,100 @@
+@startuml
+title Workflow Engine - Manual Retry Failure Sequence
+
+actor "Client" as Client
+actor "Admin" as Admin
+participant "WorkflowExecutor" as Executor
+participant "WorkflowQueue" as Queue
+participant "StateManagement" as State
+participant "WorkflowTask" as Task
+participant "Operations" as Ops
+
+Client -> Executor: submitWorkflow(workflow)
+activate Executor
+
+note over Executor: Initial setup completed\n(registration, queue, state)
+
+Executor -> Executor: scheduleExecution()
+
+note over Executor: Execution begins
+
+Executor -> Queue: dequeue()
+activate Queue
+Queue --> Executor: workflowId
+deactivate Queue
+
+Executor -> State: getState(workflowId)
+activate State
+State --> Executor: current state
+deactivate State
+
+Executor -> Executor: executeNextTask()
+
+Executor -> State: getCurrentTask(workflowId)
+activate State
+State --> Executor: task info
+deactivate State
+
+Executor -> Task: execute(context)
+activate Task
+
+Task -> Ops: performOperation()
+activate Ops
+Ops --> Task: failure (ManualRetryFailureException)
+deactivate Ops
+
+Task --> Executor: ManualRetryFailureException
+deactivate Task
+
+Executor -> Executor: handleManualRetryFailure(exception, task)
+
+Executor -> State: markTaskRequiresManualIntervention()
+activate State
+State --> Executor: task paused
+deactivate State
+
+Executor -> State: pauseWorkflow()
+activate State
+State --> Executor: workflow paused
+deactivate State
+
+note over Executor: Workflow paused, awaiting admin intervention
+
+Executor -> Client: WorkflowExecutionResult(PAUSED)
+deactivate Executor
+
+note over Admin: Administrator reviews failed task
+
+Admin -> Executor: retryTaskManually(workflowId, taskId)
+activate Executor
+
+Executor -> State: getTaskState(workflowId, taskId)
+activate State
+State --> Executor: task state (PAUSED)
+deactivate State
+
+Executor -> State: resetTaskForManualRetry()
+activate State
+State --> Executor: task reset
+deactivate State
+
+Executor -> State: resumeWorkflow()
+activate State
+State --> Executor: workflow resumed
+deactivate State
+
+Executor -> Queue: enqueue(workflowId)
+activate Queue
+Queue --> Executor: success
+deactivate Queue
+
+Executor -> Executor: scheduleExecution()
+
+note over Executor: Manual retry scheduled\nTask will be re-executed
+
+Executor -> Admin: ManualRetryScheduled()
+deactivate Executor
+
+note over Executor: Normal execution resumes\nTask may succeed or fail again
+
+@enduml

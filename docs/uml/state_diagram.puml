@@ -1,0 +1,87 @@
+@startuml Workflow Engine State Diagram
+
+!define STATE_HEADER {
+  skinparam state {
+    BackgroundColor White
+    BorderColor Black
+    FontName Arial
+  }
+  skinparam arrow {
+    Color Black
+    FontName Arial
+  }
+}
+
+STATE_HEADER
+
+title Workflow Execution State Transitions
+
+[*] --> PENDING : Workflow submitted
+
+state PENDING {
+  [*] --> Initializing
+  Initializing --> Ready : Context created
+}
+
+PENDING --> RUNNING : Execution starts
+
+state RUNNING {
+  [*] --> TaskExecution
+  TaskExecution --> TaskSuccess : Task completes
+  TaskExecution --> TaskFailure : Task fails
+  
+  state TaskSuccess {
+    [*] --> CheckNextTask
+    CheckNextTask --> MoreTasks : Tasks remain
+    CheckNextTask --> NoMoreTasks : All tasks done
+  }
+  
+  state TaskFailure {
+    [*] --> HandleFailure
+    HandleFailure --> AutoRetry : AutoRetryFailureException
+    HandleFailure --> SkipTask : SkipRetryFailureException
+    HandleFailure --> ManualIntervention : ManualRetryFailureException
+    HandleFailure --> UnexpectedError : Other Exception
+  }
+  
+  AutoRetry --> TaskExecution : Retry task
+  SkipTask --> TaskSuccess : Skip to next task
+  ManualIntervention --> PAUSED : Pause workflow
+  UnexpectedError --> FAILED : Mark as failed
+}
+
+RUNNING --> COMPLETED : All tasks successful
+RUNNING --> FAILED : Critical error
+RUNNING --> PAUSED : Manual intervention required
+RUNNING --> CANCELLED : User cancellation
+RUNNING --> SKIPPED : Tasks skipped
+
+PAUSED --> RUNNING : Manual retry
+PAUSED --> CANCELLED : User cancellation
+
+COMPLETED --> [*] : Workflow finished
+FAILED --> [*] : Workflow failed
+CANCELLED --> [*] : Workflow cancelled
+SKIPPED --> [*] : Workflow completed with skips
+
+note right of PENDING
+  Workflow is submitted but
+  not yet started executing
+end note
+
+note right of RUNNING
+  Workflow is actively executing
+  tasks with retry logic
+end note
+
+note right of PAUSED
+  Workflow paused for manual
+  intervention after critical error
+end note
+
+note right of COMPLETED
+  All tasks completed successfully
+  or with acceptable skips
+end note
+
+@enduml
